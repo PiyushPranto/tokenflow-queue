@@ -27,7 +27,7 @@ function forecast(s,now){
 /*END*/
 const KEY='tokenflow',$=id=>document.getElementById(id),esc=x=>String(x).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const hm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-function sample(){const n=Date.now();return{seq:4,avg:15,done:[],streak:0,current:null,queue:[
+function sample(){const n=Date.now();return{rev:0,seq:4,avg:15,done:[],streak:0,current:null,queue:[
 {id:'W01',name:'Sample Rafi',type:'walk',arrived:n-20*MIN},{id:'A02',name:'Sample Mitu',type:'appt',time:n,arrived:n-5*MIN},
 {id:'W03',name:'Sample Joy',type:'walk',arrived:n-8*MIN},{id:'A04',name:'Sample Nila',type:'appt',time:n+45*MIN,arrived:null}]}}
 const empty=()=>({rev:0,seq:0,avg:15,done:[],streak:0,current:null,queue:[]});

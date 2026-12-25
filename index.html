@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TokenFlow Queue</title><style>
+body{font-family:system-ui;margin:0 auto;max-width:860px;padding:16px;background:#f6f7f4;color:#1c2b24}
+.c{background:#fff;border-radius:10px;padding:14px;margin:12px 0;box-shadow:0 1px 4px #0002}
+input,select,button{font:inherit;padding:8px;border-radius:6px;border:1px solid #bbc}
+button{background:#1f5c45;color:#fff;border:0;cursor:pointer}.g{background:#667}
+table{width:100%;border-collapse:collapse}td,th{padding:7px;text-align:left;border-bottom:1px solid #eee}
+.w{overflow-x:auto}a{color:#1f5c45;margin-right:14px}.big{font-size:2rem;font-weight:700}
+</style></head><body><h2>TokenFlow: Clinic/Salon Queue</h2><a href="#staff">Staff</a><a href="#status">Customer status</a><div id="app"></div>
+<script>
+/*LOGIC*/
+const MIN=60000,EARLY=5*MIN,LATE=15*MIN;
+const appt=p=>p.type==='appt'&&!(p.arrived&&p.arrived-p.time>LATE);
+function pick(list,t,streak){
+ const here=list.filter(p=>p.arrived&&p.arrived<=t);
+ const due=here.filter(p=>appt(p)&&t>=p.time-EARLY).sort((a,b)=>a.time-b.time);
+ const walk=here.filter(p=>!appt(p)).sort((a,b)=>a.arrived-b.arrived);
+ if(due.length&&walk.length&&streak>=2&&t-due[0].time<10*MIN)return walk[0];
+ return due[0]||walk[0]||null;}
+function forecast(s,now){
+ let t=now,streak=s.streak;const d=s.avg*MIN;
+ if(s.current)t=Math.max(now+2*MIN,s.current.start+d);
+ let left=s.queue.map(p=>({...p,arrived:p.arrived||Math.max(p.time,now)}));const out=[];
+ while(left.length){const p=pick(left,t,streak);
+  if(!p){t=Math.max(t+MIN,Math.min(...left.map(x=>Math.max(x.arrived,appt(x)?x.time-EARLY:x.arrived))));continue;}
+  out.push({id:p.id,wait:Math.round((t-now)/MIN)});streak=appt(p)?streak+1:0;t+=d;left=left.filter(x=>x.id!==p.id);}
+ return out;}
+/*END*/
+const KEY='tokenflow',$=id=>document.getElementById(id),esc=x=>String(x).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const hm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+function sample(){const n=Date.now();return{seq:4,avg:15,done:[],streak:0,current:null,queue:[
+{id:'W01',name:'Sample Rafi',type:'walk',arrived:n-20*MIN},{id:'A02',name:'Sample Mitu',type:'appt',time:n,arrived:n-5*MIN},
+{id:'W03',name:'Sample Joy',type:'walk',arrived:n-8*MIN},{id:'A04',name:'Sample Nila',type:'appt',time:n+45*MIN,arrived:null}]}}
+const empty=()=>({rev:0,seq:0,avg:15,done:[],streak:0,current:null,queue:[]});
+let S=empty(),mine='',pin='',isStaff=false,pending=0,chain=Promise.resolve(),msg='Loading...';
+try{pin=sessionStorage.getItem('pin')||''}catch(e){}
+async function load(force){if(pending)return;try{const r=await fetch('/api/state',{headers:{'x-pin':pin}});if(!r.ok)throw 0;const j=await r.json();
+ if(pending)return;const changed=force||msg||j.staff!==isStaff||(j.state&&j.state.rev!==S.rev);msg='';isStaff=j.staff;
+ if(j.state)S=j.state;else if(isStaff){S=sample();return save()}else S=empty();
+ if(changed)render()}catch(e){msg='Cannot reach the server. Retrying...';render()}}
+function save(){render();pending++;chain=chain.then(async()=>{let ok=false;try{const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','x-pin':pin},body:JSON.stringify(S)});
+ if(r.ok){S.rev=(await r.json()).rev;ok=true}else alert(r.status===409?'Queue changed on another device. Reloading, please repeat your action.':'Not saved.')}catch(e){alert('Not saved. Check the connection.')}
+ pending--;if(!ok)await load(true)})}
+function login(){pin=$('pin').value;try{sessionStorage.setItem('pin',pin)}catch(e){}load(true)}
+function add(){const name=$('n').value.trim(),type=$('ty').value,v=$('tm').value;if(!name)return $('err').textContent='Enter a name.';
+ let time=null;if(type==='appt'){if(!v)return $('err').textContent='Choose the appointment time.';const d=new Date(),[h,m]=v.split(':');d.setHours(h,m,0,0);time=d.getTime()}
+ S.queue.push({id:(type==='appt'?'A':'W')+String(++S.seq).padStart(2,'0'),name,type,time,arrived:type==='walk'?Date.now():null});save()}
+function finish(){const c=S.current;if(!c)return;const m=(Date.now()-c.start)/MIN;
+ if(m>=2){S.done=[...S.done,m].slice(-5);if(S.done.length>=3)S.avg=Math.round(S.done.reduce((a,b)=>a+b)/S.done.length)}S.current=null}
+function next(){const p=pick(S.queue,Date.now(),S.streak);if(!p)return alert('No checked-in customer is due yet.');finish();
+ S.streak=appt(p)?S.streak+1:0;S.current={...p,start:Date.now()};S.queue=S.queue.filter(x=>x.id!==p.id);save()}
+function arrive(id){S.queue.find(p=>p.id===id).arrived=Date.now();save()}
+function drop(id){if(confirm('Remove '+id+'?')){S.queue=S.queue.filter(p=>p.id!==id);save()}}
+function render(){const keep=['n','ty','tm','my','pin'].map(i=>[i,$(i)&&$(i).value,document.activeElement===$(i)]);draw();
+ keep.forEach(([i,v,f])=>{const e=$(i);if(e&&v!=null){e.value=v;if(f)e.focus()}})}
+function draw(){const staff=location.hash!=='#status';
+ if(msg){$('app').innerHTML=`<div class="c">${msg}</div>`;return}
+ if(staff&&!isStaff){$('app').innerHTML=`<div class="c">Staff PIN <input id="pin" type="password"> <button onclick="login()">Enter</button></div>`;return}
+ const f=forecast(S,Date.now()),by=Object.fromEntries(S.queue.map(p=>[p.id,p]));
+ const rows=f.map((x,i)=>{const p=by[x.id];return`<tr><td>${i+1}</td><td><b>${p.id}</b></td>${staff?`<td>${esc(p.name)}</td>`:''}<td>${p.type==='appt'?'Appointment '+hm(p.time):'Walk-in'}</td><td>~${x.wait} min</td>${staff?`<td>${p.arrived?'Checked in':`<button onclick="arrive('${p.id}')">Check in</button>`} <button class="g" onclick="drop('${p.id}')">Remove</button></td>`:''}</tr>`}).join('');
+ const now=`<div class="c">Now serving<div class="big">${S.current?S.current.id:'-'}</div>${staff?`${S.current?esc(S.current.name):''}<p><button onclick="next()">Call next</button> <button class="g" onclick="finish();save()">Finish current</button></p>`:''}</div>`;
+ const table=`<div class="c w"><table><tr><th>#</th><th>Token</th>${staff?'<th>Name</th>':''}<th>Type</th><th>Est. wait</th>${staff?'<th>Action</th>':''}</tr>${rows||'<tr><td>Queue is empty</td></tr>'}</table></div>`;
+ if(staff){$('app').innerHTML=now+`<div class="c"><input id="n" placeholder="Customer name"> <select id="ty"><option value="walk">Walk-in</option><option value="appt">Appointment</option></select> <input id="tm" type="time" aria-label="Appointment time"> <button onclick="add()">Add to queue</button> <span id="err"></span></div>`+table+`<div class="c">Minutes per service: <input type="number" min="1" value="${S.avg}" style="width:70px" onchange="S.avg=Math.max(1,+this.value||15);save()"> <button class="g" onclick="S={...sample(),rev:S.rev};save()">Reset sample data</button></div>`}
+ else{const i=f.findIndex(x=>x.id===mine);$('app').innerHTML=now+`<div class="c">Your token <input id="my" value="${esc(mine)}" placeholder="W01"> <button onclick="mine=$('my').value.trim().toUpperCase();render()">Check</button><p>${!mine?'':S.current&&S.current.id===mine?'It is your turn.':i<0?'Token not found in the queue.':`Position <b>${i+1}</b>, about <b>${f[i].wait} min</b>. Estimates can change.`}</p></div>`+table}}
+addEventListener('hashchange',render);setInterval(()=>load(),5000);setInterval(()=>{if(!['INPUT','SELECT'].includes(document.activeElement.tagName))render()},30000);render();load(true);
+</script></body></html>

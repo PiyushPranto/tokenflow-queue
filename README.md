@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # TokenFlow: token queue for a clinic or salon
 ## Queue rules
 1. Only checked-in customers can be called. A service is never interrupted.
@@ -20,3 +21,6 @@ State is kept in Upstash Redis through `/api/state`. All devices refresh every 5
 4. Redeploy.
 ## Limitations
 Single shared PIN without rate limiting, updates by polling, one queue and one service provider. Use fictional data only.
+=======
+# tokenflow-queue
+>>>>>>> 747845005d39bb8f1af79967e034b3425f9c0040
